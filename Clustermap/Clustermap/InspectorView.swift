@@ -1,3 +1,4 @@
+import AppKit
 import ClustermapCore
 import SwiftUI
 
@@ -177,5 +178,67 @@ private struct PodDetail: View {
                 }
             }
         }
+    }
+}
+
+extension AppModel {
+    /// Plain-text copy of whatever the inspector is showing.
+    func copyInspector() {
+        guard let text = inspectorText() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func inspectorText() -> String? {
+        let now = snapshot?.fetchedAt ?? Date()
+        var lines: [String] = []
+        if let pod = selectedPod {
+            lines.append("\(pod.name) (Pod, \(pod.state.label))")
+            lines.append("")
+            for s in Signal.allCases { lines.append("\(s.title): \(Health.label(pod, s))") }
+            lines.append("")
+            lines.append("Namespace: \(pod.namespace)")
+            lines.append("\(pod.workload.isStandalone ? "Workload" : pod.workload.kind): \(pod.workload.name)")
+            lines.append("Node: \(pod.node ?? "Unscheduled")")
+            if let created = pod.created { lines.append("Age: \(Format.age(now.timeIntervalSince(created)))") }
+            if let last = pod.lastRestart {
+                lines.append("Last Restart: \(Format.age(now.timeIntervalSince(last))) ago" + (pod.lastRestartReason.map { ", \($0)" } ?? ""))
+            }
+            if !pod.containers.isEmpty {
+                lines.append("")
+                lines.append("Containers")
+                for c in pod.containers {
+                    lines.append("- \(c.name): " + (c.restarts > 0 ? "\(c.state), \(Format.count(c.restarts, "restart"))" : c.state))
+                }
+            }
+            if !pod.events.isEmpty {
+                lines.append("")
+                lines.append("Warning Events")
+                for e in pod.events.prefix(8) {
+                    var head = e.count > 1 ? "\(e.reason) x\(e.count)" : e.reason
+                    if let last = e.last { head += " (\(Format.age(now.timeIntervalSince(last))) ago)" }
+                    lines.append("- \(head): \(e.message)")
+                }
+            }
+        } else if snapshot != nil {
+            let scope = zoomNode
+            lines.append("\(scope.name) (\(scope.kind.title))")
+            if let ctx = activeContext { lines.append("Context: \(ctx)") }
+            lines.append("")
+            lines.append("Pods: \(scope.podCount)")
+            lines.append("Warning: \(scope.warningCount)")
+            lines.append("Critical: \(scope.criticalCount)")
+            lines.append("")
+            lines.append("\(signal.title): \(signal.explanation)")
+            let worst = scope.leaves().filter { ($0.score ?? 0) >= 0.5 }
+                .sorted { ($0.score ?? 0, $1.name) > ($1.score ?? 0, $0.name) }.prefix(5)
+            lines.append("")
+            lines.append("Needs Attention")
+            if worst.isEmpty { lines.append("Nothing to report") }
+            for leaf in worst { lines.append("- \(leaf.name): \(leaf.detail)") }
+        } else {
+            return nil
+        }
+        return lines.joined(separator: "\n")
     }
 }

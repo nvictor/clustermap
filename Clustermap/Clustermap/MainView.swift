@@ -17,7 +17,6 @@ struct MainView: View {
         }
         .toolbar { toolbar }
         .navigationTitle("Clustermap")
-        .navigationSubtitle(model.activeContext ?? "")
         .onExitCommand { model.zoomOut() }
         .task { model.start() }
     }
@@ -65,7 +64,9 @@ struct MainView: View {
                 .pickerStyle(.inline)
             } label: {
                 Label(model.activeContext ?? "No Context", systemImage: "server.rack").labelStyle(.titleAndIcon)
+                    .lineLimit(1).truncationMode(.middle)
             }
+            .frame(maxWidth: 240)
             .disabled(model.contexts.isEmpty)
             .help("Kubeconfig context")
         }
@@ -88,7 +89,7 @@ struct MainView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .help("Group pods by namespace or by node")
+            .help(model.grouping == .namespace ? "Grouped by namespace. Switch to group by node" : "Grouped by node. Switch to group by namespace")
 
             Button {
                 model.reload()
@@ -100,6 +101,14 @@ struct MainView: View {
                 }
             }
             .help(refreshHelp)
+
+            Button {
+                model.copyInspector()
+            } label: {
+                Label("Copy Inspector", systemImage: "doc.on.doc")
+            }
+            .disabled(model.snapshot == nil)
+            .help("Copy everything shown in the inspector")
 
             Button {
                 model.showInspector.toggle()
