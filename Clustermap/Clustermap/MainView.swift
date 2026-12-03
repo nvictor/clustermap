@@ -1,3 +1,4 @@
+import AppKit
 import ClustermapCore
 import SwiftUI
 
@@ -72,14 +73,8 @@ struct MainView: View {
         }
 
         ToolbarItem(placement: .principal) {
-            Picker("Signal", selection: $model.signal) {
-                ForEach(Signal.allCases) { signal in
-                    Label(signal.title, systemImage: signal.symbol).tag(signal)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelStyle(.titleAndIcon)
-            .help("Health signal shown by color")
+            SignalPicker(selection: $model.signal)
+                .fixedSize()
         }
 
         ToolbarItemGroup(placement: .primaryAction) {
@@ -122,6 +117,57 @@ struct MainView: View {
     private var refreshHelp: String {
         guard let fetched = model.snapshot?.fetchedAt else { return "Refresh" }
         return "Refresh (updated \(fetched.formatted(date: .omitted, time: .standard)))"
+    }
+}
+
+private struct SignalPicker: NSViewRepresentable {
+    @Binding var selection: Signal
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: Signal.allCases.map(\.title), trackingMode: .selectOne,
+            target: context.coordinator, action: #selector(Coordinator.selectSignal(_:)))
+        control.setAccessibilityLabel("Signal")
+        for (index, signal) in Signal.allCases.enumerated() {
+            control.setImage(NSImage(systemSymbolName: signal.symbol, accessibilityDescription: nil), forSegment: index)
+            control.setToolTip(signal.toolbarHelp, forSegment: index)
+        }
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.selectedSegment = Signal.allCases.firstIndex(of: selection) ?? -1
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<Signal>
+
+        init(selection: Binding<Signal>) {
+            self.selection = selection
+        }
+
+        @objc func selectSignal(_ control: NSSegmentedControl) {
+            guard Signal.allCases.indices.contains(control.selectedSegment) else { return }
+            selection.wrappedValue = Signal.allCases[control.selectedSegment]
+        }
+    }
+}
+
+private extension Signal {
+    var toolbarHelp: String {
+        switch self {
+        case .cpu: "Use this to find pods using the most CPU and compare usage with their CPU limit or request."
+        case .memory: "Use this to find pods using the most memory and compare usage with their memory limit or request."
+        case .restarts: "Use this to spot pods with container restarts in the last hour."
+        case .status: "Use this to find pods that are pending, unready, or failing."
+        case .events: "Use this to find pods with Kubernetes warning events in the last hour."
+        }
     }
 }
 
